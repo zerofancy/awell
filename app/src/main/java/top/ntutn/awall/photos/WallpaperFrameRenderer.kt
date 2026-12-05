@@ -40,6 +40,8 @@ class WallpaperFrameRenderer(
     private var pendingHeight = 0
     private var version = 0L
 
+    val currentScene: WallpaperScene? get() = scene
+
     fun matches(value: WallpaperScene, width: Int, height: Int): Boolean =
         (scene === value && (value.photo == null || image != null) && frameWidth == width && frameHeight == height) ||
             (job?.isActive == true && pendingScene === value && pendingWidth == width && pendingHeight == height)

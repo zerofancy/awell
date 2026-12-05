@@ -23,6 +23,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PreviewActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AWall.Preview" />
+
         <service
             android:name=".AWallpaperService"
             android:enabled="true"

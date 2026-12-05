@@ -53,6 +53,7 @@ import top.ntutn.awall.ui.theme.AWallTheme
 fun MainScreen(
     onOpenWallpaperPreview: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPreviewMode: () -> Unit = {},
     directoryState: DirectoryUiState = DirectoryUiState(),
     selecting: Boolean = false,
     onSelectDirectory: () -> Unit = {},
@@ -137,6 +138,7 @@ fun MainScreen(
             )
             Text(stringResource(R.string.automatic_rotation_hint), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.photo_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onOpenPreviewMode) { Text(stringResource(R.string.preview_mode_button)) }
             Button(onClick = onOpenWallpaperPreview) { Text(stringResource(R.string.wallpaper_preview_button)) }
             appUpdateContent()
         }

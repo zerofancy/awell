@@ -241,13 +241,21 @@ class MainScreenTest {
 
     private fun verifyPreviewButton(darkTheme: Boolean) {
         var previewRequests = 0
+        var previewModeRequests = 0
         composeRule.setContent {
             AWallTheme(darkTheme = darkTheme) {
-                MainScreen(onOpenWallpaperPreview = { previewRequests++ })
+                MainScreen(
+                    onOpenWallpaperPreview = { previewRequests++ },
+                    onOpenPreviewMode = { previewModeRequests++ },
+                )
             }
         }
         composeRule.onNodeWithText("AWell").assertIsDisplayed()
+        composeRule.onNodeWithText("预览模式").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithText("设置动态壁纸").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.runOnIdle { assertEquals(1, previewRequests) }
+        composeRule.runOnIdle {
+            assertEquals(1, previewModeRequests)
+            assertEquals(1, previewRequests)
+        }
     }
 }

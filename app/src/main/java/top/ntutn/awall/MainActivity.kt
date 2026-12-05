@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 }
                 MainScreen(
                     onOpenWallpaperPreview = ::openWallpaperPreview,
+                    onOpenPreviewMode = ::openPreviewMode,
                     directoryState = state,
                     selecting = selecting,
                     wallpaperState = wallpaperState,
@@ -128,6 +129,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun openPreviewMode() {
+        startActivity(Intent(this, PreviewActivity::class.java))
     }
 
     private fun openWallpaperPreview() {
