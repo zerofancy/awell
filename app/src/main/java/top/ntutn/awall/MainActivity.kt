@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     onNightDimmingEnabledChanged = { enabled ->
                         saveSettings { repository.setNightDimmingEnabled(enabled) }
                     },
-                    onUnlockEnabledChanged = { enabled -> saveSettings { repository.setUnlockEnabled(enabled) } },
+                    onLockEnabledChanged = { enabled -> saveSettings { repository.setLockEnabled(enabled) } },
                     onTimerEnabledChanged = { enabled -> saveSettings { repository.setTimerEnabled(enabled) } },
                     onIntervalChanged = { interval -> saveSettings { repository.setInterval(interval) } },
                     onRetryLoading = {

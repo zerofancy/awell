@@ -18,10 +18,10 @@ class AWallpaperService : WallpaperService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var repository: PhotoDirectoryRepository
     private lateinit var coordinator: WallpaperPhotoCoordinator
-    private val unlockReceiver = object : BroadcastReceiver() {
+    private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_USER_PRESENT -> coordinator.unlocked()
+                Intent.ACTION_SCREEN_OFF -> coordinator.locked()
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> coordinator.timeChanged()
             }
         }
@@ -31,18 +31,18 @@ class AWallpaperService : WallpaperService() {
         super.onCreate()
         repository = PhotoDirectoryRepository.get(this)
         coordinator = WallpaperPhotoCoordinator(repository, serviceScope)
-        val events = IntentFilter(Intent.ACTION_USER_PRESENT).apply {
+        val events = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
-        ContextCompat.registerReceiver(this, unlockReceiver, events,
+        ContextCompat.registerReceiver(this, screenReceiver, events,
             ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onCreateEngine(): Engine = AWallEngine()
 
     override fun onDestroy() {
-        unregisterReceiver(unlockReceiver)
+        unregisterReceiver(screenReceiver)
         coordinator.close()
         serviceScope.cancel()
         super.onDestroy()
@@ -56,6 +56,7 @@ class AWallpaperService : WallpaperService() {
             repository = repository,
             scope = scope,
             onAvailabilityChanged = { owner?.visibilityChanged() },
+            allowHiddenRender = { !isPreview },
         )
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {

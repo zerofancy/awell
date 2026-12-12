@@ -17,7 +17,7 @@ import top.ntutn.awall.photos.*
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperPhotoCoordinatorTest {
-    @Test fun unlockUpdatesBackgroundAndPhotoTogetherButVisibilityDoesNot() = scenario { source, coordinator, client ->
+    @Test fun lockUpdatesBackgroundAndPhotoTogetherButVisibilityDoesNot() = scenario { source, coordinator, client ->
         coordinator.attach(client)
         coordinator.visibilityChanged()
         await { client.commits.size == 1 }
@@ -25,7 +25,7 @@ class WallpaperPhotoCoordinatorTest {
         repeat(3) { coordinator.visibilityChanged() }
         delay(60.milliseconds)
         assertEquals(1, client.commits.size)
-        coordinator.unlocked()
+        coordinator.locked()
         await { client.commits.size == 2 }
         val second = client.commits.last()
         assertNotEquals(first.photo, second.photo)
@@ -33,16 +33,145 @@ class WallpaperPhotoCoordinatorTest {
         assertEquals(second.photo, source.last)
     }
 
-    @Test fun hiddenUnlocksCoalesceUntilVisible() = scenario { source, coordinator, client ->
+    @Test fun locksWithoutSurfaceCoalesceUntilVisible() = scenario { source, coordinator, client ->
         client.ready = false
         coordinator.attach(client)
-        repeat(3) { coordinator.unlocked() }
+        repeat(3) { coordinator.locked() }
         delay(40.milliseconds)
         assertEquals(0, source.scans)
         client.ready = true
         coordinator.visibilityChanged()
         await { client.commits.size == 1 }
         assertEquals(1, source.scans)
+    }
+
+    @Test fun lockRotatesWhileHiddenWhenSurfaceRemainsAvailable() = scenario { source, coordinator, client ->
+        client.surfaceAvailableOverride = true
+        coordinator.attach(client)
+        coordinator.visibilityChanged()
+        await { client.commits.size == 1 }
+        val first = client.commits.single()
+
+        client.ready = false
+        coordinator.visibilityChanged()
+        coordinator.locked()
+        await { client.commits.size == 2 }
+        val second = client.commits.last()
+        assertNotEquals(first.photo, second.photo)
+        assertNotEquals(first.background, second.background)
+        assertEquals(second.photo, source.last)
+
+        client.ready = true
+        coordinator.visibilityChanged()
+        delay(50.milliseconds)
+        assertEquals(2, client.commits.size)
+        assertEquals(2, source.scans)
+    }
+
+    @Test fun hidingDuringInFlightLockRotationDoesNotCancelItWhileSurfaceIsValid() = scenario { source, coordinator, client ->
+        client.surfaceAvailableOverride = true
+        coordinator.attach(client)
+        await { client.commits.size == 1 }
+        val first = client.commits.single()
+        val preparing = CompletableDeferred<Unit>()
+        val continueRotation = CompletableDeferred<Unit>()
+        client.prepareHook = {
+            preparing.complete(Unit)
+            continueRotation.await()
+        }
+
+        coordinator.locked()
+        withTimeout(2.seconds) { preparing.await() }
+        client.ready = false
+        coordinator.visibilityChanged()
+        continueRotation.complete(Unit)
+
+        await { client.commits.size == 2 }
+        assertNotEquals(first.photo, client.commits.last().photo)
+        assertEquals(client.commits.last().photo, source.last)
+    }
+
+    @Test fun destroyingSurfaceDuringLockRotationRetriesWhenSurfaceReturns() = scenario { source, coordinator, client ->
+        client.surfaceAvailableOverride = true
+        coordinator.attach(client)
+        await { client.commits.size == 1 }
+        val first = client.commits.single()
+        val preparing = CompletableDeferred<Unit>()
+        val continueRotation = CompletableDeferred<Unit>()
+        client.prepareHook = {
+            if (!preparing.isCompleted) {
+                preparing.complete(Unit)
+                continueRotation.await()
+            }
+        }
+
+        coordinator.locked()
+        withTimeout(2.seconds) { preparing.await() }
+        client.ready = false
+        client.surfaceAvailableOverride = false
+        coordinator.visibilityChanged()
+        continueRotation.complete(Unit)
+        delay(50.milliseconds)
+        assertEquals(1, client.commits.size)
+
+        client.ready = true
+        client.surfaceAvailableOverride = true
+        coordinator.visibilityChanged()
+        await { client.commits.size == 2 }
+        assertNotEquals(first.photo, client.commits.last().photo)
+    }
+
+    @Test fun hiddenOverdueStartupDoesNotScanEvenWhenSurfaceIsAvailable() = scenario { source, coordinator, client ->
+        source.last = source.photos.first()
+        source.state.value = source.state.value!!.copy(timerEnabled = true, timerBaseAtMillis = 0L, intervalMillis = 1_000L)
+        client.ready = false
+        client.surfaceAvailableOverride = true
+        coordinator.attach(client)
+        repeat(3) { coordinator.visibilityChanged() }
+        delay(50.milliseconds)
+        assertEquals(0, source.scans)
+        assertEquals(0, source.saves)
+        client.ready = true
+        coordinator.visibilityChanged()
+        await { client.commits.isNotEmpty() }
+        assertEquals(1, source.saves)
+        assertEquals(10_000L, source.state.value!!.timerBaseAtMillis)
+    }
+
+    @Test fun hiddenLockRotationUpdatesTimerBaseWithoutSchedulingWhileHidden() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val source = FakeSource()
+            source.last = source.photos.first()
+            source.state.value = source.state.value!!.copy(timerEnabled = true, timerBaseAtMillis = 5_000L, intervalMillis = 10_000L)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val waits = kotlinx.coroutines.channels.Channel<Duration>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            var now = 10_000L
+            val coordinator = WallpaperPhotoCoordinator(source, scope, nowMillis = { now }, waitForTimer = {
+                waits.send(it)
+                awaitCancellation()
+            })
+            val client = FakeClient().apply {
+                ready = false
+                surfaceAvailableOverride = true
+            }
+            try {
+                coordinator.attach(client)
+                coordinator.locked()
+                await { client.commits.size == 1 }
+                assertEquals(10_000L, source.state.value!!.timerBaseAtMillis)
+                delay(40.milliseconds)
+                assertTrue(waits.tryReceive().isFailure)
+
+                now = 12_000L
+                client.ready = true
+                coordinator.visibilityChanged()
+                assertEquals(8.seconds, withTimeout(3.seconds) { waits.receive() })
+            } finally {
+                coordinator.close()
+                scope.cancel()
+                client.close()
+            }
+        }
     }
 
     @Test fun officialEnginesShareOneScene() = scenario { _, coordinator, client ->
@@ -57,11 +186,11 @@ class WallpaperPhotoCoordinatorTest {
         } finally { coordinator.detach(other); other.close() }
     }
 
-    @Test fun previewDoesNotConsumeUnlockOrWriteHistory() = scenario(preview = true) { source, coordinator, client ->
+    @Test fun previewDoesNotConsumeLockOrWriteHistory() = scenario(preview = true) { source, coordinator, client ->
         coordinator.attach(client)
         coordinator.visibilityChanged()
         await { client.commits.size == 1 }
-        coordinator.unlocked()
+        coordinator.locked()
         delay(50.milliseconds)
         assertEquals(1, client.commits.size)
         assertEquals(0, source.saves)
@@ -109,7 +238,7 @@ class WallpaperPhotoCoordinatorTest {
         await { client.commits.size == 1 }
         val first = client.commits.last()
         source.scanDelay = 300.milliseconds
-        coordinator.unlocked()
+        coordinator.locked()
         await { source.status == DirectoryStatus.RETRY }
         assertEquals(listOf(first), client.commits)
     }
@@ -120,7 +249,7 @@ class WallpaperPhotoCoordinatorTest {
         await { client.commits.size == 1 }
         val first = client.commits.last()
         client.prepareHook = { if (it != first.photo) throw IOException("corrupt") }
-        coordinator.unlocked()
+        coordinator.locked()
         await { source.status == DirectoryStatus.UNDECODABLE }
         delay(30.milliseconds)
         assertEquals(listOf(first), client.commits)
@@ -186,12 +315,12 @@ class WallpaperPhotoCoordinatorTest {
         assertEquals(0, source.saves)
     }
 
-    @Test fun disabledUnlockDoesNotChangeTheSceneOrTimerBase() = scenario { source, coordinator, client ->
-        source.state.value = source.state.value!!.copy(unlockEnabled = false, timerEnabled = true, timerBaseAtMillis = 5_000L)
+    @Test fun disabledLockDoesNotChangeTheSceneOrTimerBase() = scenario { source, coordinator, client ->
+        source.state.value = source.state.value!!.copy(lockEnabled = false, timerEnabled = true, timerBaseAtMillis = 5_000L)
         coordinator.attach(client)
         await { client.commits.isNotEmpty() }
         val base = source.state.value!!.timerBaseAtMillis
-        repeat(3) { coordinator.unlocked() }
+        repeat(3) { coordinator.locked() }
         delay(50.milliseconds)
         assertEquals(1, client.commits.size)
         assertEquals(base, source.state.value!!.timerBaseAtMillis)
@@ -218,7 +347,7 @@ class WallpaperPhotoCoordinatorTest {
         val before = source.state.value
         val commits = client.commits.size
         source.failWrites = true
-        coordinator.unlocked()
+        coordinator.locked()
         await { source.status == DirectoryStatus.RETRY }
         assertEquals(before, source.state.value)
         assertEquals(commits, client.commits.size)
@@ -321,12 +450,12 @@ class WallpaperPhotoCoordinatorTest {
         assertEquals(1, source.saves)
     }
 
-    @Test fun unlockBeforeFirstLoadIsAppliedAfterTheEnabledSettingArrives() = scenario { source, coordinator, client ->
+    @Test fun lockBeforeFirstLoadIsAppliedAfterTheEnabledSettingArrives() = scenario { source, coordinator, client ->
         val old = source.photos.last()
         val loaded = source.state.value!!.copy(currentPhotoUri = old.toString())
         source.state.value = null
         coordinator.attach(client)
-        coordinator.unlocked()
+        coordinator.locked()
         delay(30.milliseconds)
         assertEquals(0, source.scans)
         source.state.value = loaded
@@ -334,12 +463,12 @@ class WallpaperPhotoCoordinatorTest {
         assertNotEquals(old, client.commits.single().photo)
     }
 
-    @Test fun unlockBeforeFirstLoadIsDiscardedWhenTheSettingIsDisabled() = scenario { source, coordinator, client ->
+    @Test fun lockBeforeFirstLoadIsDiscardedWhenTheSettingIsDisabled() = scenario { source, coordinator, client ->
         val old = source.photos.last()
-        val loaded = source.state.value!!.copy(currentPhotoUri = old.toString(), unlockEnabled = false)
+        val loaded = source.state.value!!.copy(currentPhotoUri = old.toString(), lockEnabled = false)
         source.state.value = null
         coordinator.attach(client)
-        coordinator.unlocked()
+        coordinator.locked()
         source.state.value = loaded
         await { client.commits.isNotEmpty() }
         assertEquals(old, client.commits.single().photo)
@@ -379,7 +508,7 @@ class WallpaperPhotoCoordinatorTest {
         }
     }
 
-    @Test fun disabledTimerDoesNotAutomaticallyRetryAFailedUnlock() = runBlocking {
+    @Test fun disabledTimerDoesNotAutomaticallyRetryAFailedLock() = runBlocking {
         withContext(Dispatchers.Main) {
             val source = FakeSource()
             source.last = source.photos.first()
@@ -394,7 +523,7 @@ class WallpaperPhotoCoordinatorTest {
                 coordinator.attach(client)
                 await { client.commits.isNotEmpty() }
                 source.failWrites = true
-                coordinator.unlocked()
+                coordinator.locked()
                 await { source.status == DirectoryStatus.RETRY }
                 coordinator.visibilityChanged()
                 delay(30.milliseconds)
@@ -410,7 +539,7 @@ class WallpaperPhotoCoordinatorTest {
 
     @Test fun styleOnlyChangeDoesNotScanOrChangeSceneOrBaseline() = scenario { source, coordinator, client ->
         source.last = source.photos.first()
-        source.state.value = source.state.value!!.copy(unlockEnabled = false, timerEnabled = true, timerBaseAtMillis = 5_000)
+        source.state.value = source.state.value!!.copy(lockEnabled = false, timerEnabled = true, timerBaseAtMillis = 5_000)
         coordinator.attach(client)
         await { client.commits.isNotEmpty() }
         val old = client.commits.single()
@@ -427,12 +556,12 @@ class WallpaperPhotoCoordinatorTest {
         }
     }
 
-    @Test fun styleChangeDuringUnlockDoesNotSwallowPreparedRotation() = scenario { source, coordinator, client ->
+    @Test fun styleChangeDuringLockDoesNotSwallowPreparedRotation() = scenario { source, coordinator, client ->
         coordinator.attach(client)
         await { client.commits.isNotEmpty() }
         client.prepareHook = { delay(100.milliseconds) }
         val old = source.last
-        coordinator.unlocked()
+        coordinator.locked()
         delay(30.milliseconds)
         source.state.value = source.state.value!!.copy(backgroundStyle = BackgroundStyle.BLURRED_PHOTO)
         await { client.commits.size == 2 }
@@ -457,7 +586,7 @@ class WallpaperPhotoCoordinatorTest {
         assertEquals(0, source.saves)
     }
 
-    @Test fun enablingNightDimmingDuringUnlockKeepsThePreparedRotation() = scenario { source, coordinator, client ->
+    @Test fun enablingNightDimmingDuringLockKeepsThePreparedRotation() = scenario { source, coordinator, client ->
         coordinator.attach(client)
         await { client.commits.isNotEmpty() }
         val old = source.last
@@ -467,7 +596,7 @@ class WallpaperPhotoCoordinatorTest {
             preparing.complete(Unit)
             continueRotation.await()
         }
-        coordinator.unlocked()
+        coordinator.locked()
         withTimeout(2.seconds) { preparing.await() }
         source.state.value = source.state.value!!.copy(nightDimmingEnabled = true)
         await { client.nightDimming }
@@ -502,6 +631,9 @@ class WallpaperPhotoCoordinatorTest {
 
     private class FakeClient : WallpaperPhotoClient {
         override var ready = true
+        var surfaceAvailableOverride: Boolean? = null
+        override val surfaceAvailable: Boolean
+            get() = surfaceAvailableOverride ?: ready
         var style = BackgroundStyle.RANDOM_RECTANGLES
         override fun backgroundStyleChanged(style: String) { this.style = style }
         var nightDimming = false

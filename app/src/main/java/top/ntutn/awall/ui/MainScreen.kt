@@ -61,7 +61,7 @@ fun MainScreen(
     savingSettings: Boolean = false,
     storageError: Boolean = false,
     onBackgroundStyleChanged: (String) -> Unit = {},
-    onUnlockEnabledChanged: (Boolean) -> Unit = {},
+    onLockEnabledChanged: (Boolean) -> Unit = {},
     onTimerEnabledChanged: (Boolean) -> Unit = {},
     onIntervalChanged: (Duration) -> Unit = {},
     onRetryLoading: () -> Unit = {},
@@ -118,11 +118,11 @@ fun MainScreen(
                 wallpaperState == null -> Text(stringResource(R.string.settings_loading))
             }
             SettingSwitch(
-                label = stringResource(R.string.rotate_on_unlock),
-                checked = wallpaperState?.unlockEnabled ?: true,
+                label = stringResource(R.string.rotate_on_lock),
+                checked = wallpaperState?.lockEnabled ?: true,
                 enabled = canEditSettings,
-                tag = "unlock_setting",
-                onCheckedChange = onUnlockEnabledChanged,
+                tag = "lock_setting",
+                onCheckedChange = onLockEnabledChanged,
             )
             SettingSwitch(
                 label = stringResource(R.string.rotate_on_timer),

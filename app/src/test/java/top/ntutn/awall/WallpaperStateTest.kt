@@ -14,7 +14,7 @@ import top.ntutn.awall.photos.WallpaperStateSerializer
 class WallpaperStateTest {
     @Test fun roundTripKeepsPhotoAndSettingsTogether() = runBlocking {
         val state = WallpaperState(directoryUri = "content://photos/tree/root", directoryName = "Photos",
-            currentPhotoUri = "content://photos/document/photo", unlockEnabled = false,
+            currentPhotoUri = "content://photos/document/photo", lockEnabled = false,
             timerEnabled = true, timerBaseAtMillis = 123_456, nightDimmingEnabled = true)
         val output = ByteArrayOutputStream()
         WallpaperStateSerializer.writeTo(state, output)
@@ -24,7 +24,7 @@ class WallpaperStateTest {
     @Test fun missingAndUnknownFieldsRemainCompatible() = runBlocking {
         val state = decode("""{"directoryUri":"content://photos/root","futureField":true}""")
         assertEquals("content://photos/root", state.directoryUri)
-        assertTrue(state.unlockEnabled)
+        assertTrue(state.lockEnabled)
         assertFalse(state.timerEnabled)
         assertFalse(state.nightDimmingEnabled)
         assertNull(state.timerBaseAtMillis)
@@ -76,6 +76,17 @@ class WallpaperStateTest {
         assertTrue(json.contains("\"intervalMillis\":900000"))
         assertFalse(json.contains("\"interval\":"))
         assertEquals(123456L, decode(json).timerBaseAtMillis)
+    }
+
+    @Test fun lockSettingKeepsExistingUnlockEnabledJsonKey() = runBlocking {
+        val state = decode("""{"unlockEnabled":false}""")
+        assertFalse(state.lockEnabled)
+        val output = ByteArrayOutputStream()
+        WallpaperStateSerializer.writeTo(state, output)
+        val json = output.toString("UTF-8")
+        assertTrue(json.contains("\"unlockEnabled\":false"))
+        assertFalse(json.contains("\"lockEnabled\":"))
+        assertFalse(decode(json).lockEnabled)
     }
 
     private suspend fun decode(json: String): WallpaperState =

@@ -177,11 +177,11 @@ class PhotoDirectoryRepositoryTest {
         fixture.now = 10_000
         repository.setTimerEnabled(true)
         assertEquals(10_000L, repository.awaitState { it.timerEnabled }.timerBaseAtMillis)
-        repository.setUnlockEnabled(false)
+        repository.setLockEnabled(false)
         repository.setInterval(15.minutes)
         fixture.now = 20_000
         repository.setTimerEnabled(true)
-        val active = repository.awaitState { !it.unlockEnabled && it.interval == 15.minutes }
+        val active = repository.awaitState { !it.lockEnabled && it.interval == 15.minutes }
         assertEquals(10_000L, active.timerBaseAtMillis)
         repository.updateState { it.copy(currentPhotoUri = "content://photos/recent", timerBaseAtMillis = fixture.now) }
         val restored = fixture.reopen()
@@ -191,7 +191,7 @@ class PhotoDirectoryRepositoryTest {
         restored.setTimerEnabled(false)
         val stopped = restored.awaitState { !it.timerEnabled }
         assertNull(stopped.timerBaseAtMillis)
-        assertFalse(stopped.unlockEnabled)
+        assertFalse(stopped.lockEnabled)
     }
 
     @Test fun migratesOnlyLegacyDirectoryAndPhotoThenUsesNewRecord() = isolated(load = false) { fixture ->
@@ -203,15 +203,15 @@ class PhotoDirectoryRepositoryTest {
         assertEquals("Old photos", migrated.directoryName)
         assertEquals("content://photos/recent", migrated.currentPhotoUri)
         assertEquals(0L, migrated.directoryRevision)
-        assertTrue(migrated.unlockEnabled)
+        assertTrue(migrated.lockEnabled)
         assertFalse(migrated.timerEnabled)
         assertNull(migrated.timerBaseAtMillis)
         assertFalse(fixture.preferences.contains("tree_uri"))
-        repository.setUnlockEnabled(false)
+        repository.setLockEnabled(false)
         fixture.preferences.edit().putString("tree_uri", empty.toString())
             .putString("last_photo", "content://photos/stale").commit()
         val restored = fixture.reopen()
-        assertFalse(restored.state.value!!.unlockEnabled)
+        assertFalse(restored.state.value!!.lockEnabled)
         assertEquals(root.toString(), restored.state.value!!.directoryUri)
         assertEquals(migrated.currentPhotoUri, restored.state.value!!.currentPhotoUri)
     }
@@ -225,14 +225,14 @@ class PhotoDirectoryRepositoryTest {
         val repository = fixture.repository
         coroutineScope {
             launch { repository.setNightDimmingEnabled(true) }
-            launch { repository.setUnlockEnabled(false) }
+            launch { repository.setLockEnabled(false) }
             launch {
                 repository.updateState { it.copy(currentPhotoUri = "content://photos/committed",
                     timerEnabled = true, timerBaseAtMillis = 123_000) }
             }
         }
         val saved = repository.awaitState {
-            it.nightDimmingEnabled && !it.unlockEnabled && it.currentPhotoUri == "content://photos/committed"
+            it.nightDimmingEnabled && !it.lockEnabled && it.currentPhotoUri == "content://photos/committed"
         }
         assertTrue(saved.timerEnabled)
         assertEquals(123_000L, saved.timerBaseAtMillis)
@@ -283,7 +283,7 @@ class PhotoDirectoryRepositoryTest {
     @Test fun backgroundStyleSurvivesReopenWithoutChangingPhotoOrTimer() = isolated { fixture ->
         val repository = fixture.repository
         val old = repository.updateState { it.copy(currentPhotoUri = "content://photos/a", timerEnabled = true,
-            timerBaseAtMillis = 42, unlockEnabled = false) }
+            timerBaseAtMillis = 42, lockEnabled = false) }
         for (style in listOf(BackgroundStyle.BLURRED_PHOTO, BackgroundStyle.DARK_TEXTURE, BackgroundStyle.LOW_POLY)) {
             fixture.repository.setBackgroundStyle(style)
             assertEquals(old.copy(backgroundStyle = style), fixture.reopen().state.value)

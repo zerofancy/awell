@@ -37,10 +37,11 @@ class WallpaperSurfaceSession(
     private val onAvailabilityChanged: () -> Unit = {},
     private val onFrameCommitted: (WallpaperScene) -> Unit = {},
     private val maxEngineAllowance: Int = DEFAULT_MAX_ENGINE_ALLOWANCE,
+    private val allowHiddenRender: () -> Boolean = { false },
 ) : WallpaperPhotoClient {
     private val appContext = context.applicationContext
     private val loader = PhotoLoader(appContext.contentResolver)
-    private val frames = WallpaperFrameRenderer(scope, { ready }, ::onRendererFrameReady)
+    private val frames = WallpaperFrameRenderer(scope, { surfaceAvailable }, ::onRendererFrameReady)
     private val preparationDeadlines = WeakHashMap<Bitmap, PreparationDeadline>()
     private val loads = RequestVersion()
     private var load: Job? = null
@@ -60,8 +61,14 @@ class WallpaperSurfaceSession(
     private var width = 0
     private var height = 0
 
+    private val hasSurface: Boolean
+        get() = surfaceReady && !destroyed && width > 0 && height > 0 && holder != null
+
     override val ready: Boolean
-        get() = visible && surfaceReady && !destroyed && width > 0 && height > 0 && holder != null
+        get() = visible && hasSurface
+
+    override val surfaceAvailable: Boolean
+        get() = if (allowHiddenRender()) hasSurface else ready
 
     fun onSurfaceCreated(surfaceHolder: SurfaceHolder) {
         if (destroyed) return
@@ -109,7 +116,7 @@ class WallpaperSurfaceSession(
         syncNightDimming()
         if (!visible) {
             cancelLoad()
-            frames.cancel()
+            if (!surfaceAvailable) frames.cancel()
         } else {
             frames.refreshStyle()
             reloadCurrent()
@@ -213,6 +220,9 @@ class WallpaperSurfaceSession(
         load = null
     }
 
+    private fun isCurrentlyNightDimmed(): Boolean =
+        nightDimmingEnabled && isNightDimmingHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+
     private fun syncNightDimming(): Boolean {
         val watchClock = ready && nightDimmingEnabled
         if (watchClock != watchingNightClock) {
@@ -232,7 +242,7 @@ class WallpaperSurfaceSession(
             }
             watchingNightClock = watchClock
         }
-        val dimmed = watchClock && isNightDimmingHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+        val dimmed = if (surfaceAvailable) isCurrentlyNightDimmed() else false
         if (nightDimmed == dimmed) return false
         nightDimmed = dimmed
         return true
@@ -245,14 +255,16 @@ class WallpaperSurfaceSession(
 
     private fun drawFrame() {
         val surfaceHolder = holder ?: return
-        if (!ready || !surfaceHolder.surface.isValid) return
+        if (!surfaceAvailable || !surfaceHolder.surface.isValid) return
+        val dimmed = isCurrentlyNightDimmed()
+        nightDimmed = dimmed
         val canvas = try {
             surfaceHolder.lockCanvas()
         } catch (_: RuntimeException) {
             null
         } ?: return
         try {
-            frames.draw(canvas, nightDimmed)
+            frames.draw(canvas, dimmed)
         } finally {
             try {
                 surfaceHolder.unlockCanvasAndPost(canvas)

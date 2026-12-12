@@ -24,7 +24,7 @@
     <string name="directory_selection_failed">目录授权或保存失败，已保留原来的配置，请重新选择。</string>
     <string name="directory_picker_unavailable">此设备无法打开系统目录选择器。</string>
     <string name="automatic_rotation_title">自动更换</string>
-    <string name="rotate_on_unlock">解锁时更换</string>
+    <string name="rotate_on_lock">锁屏时更换</string>
     <string name="rotate_on_timer">定时更换</string>
     <string name="rotation_interval">更换间隔：%1$s</string>
     <string name="interval_15_minutes">15 分钟</string>

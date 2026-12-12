@@ -144,8 +144,8 @@ class PhotoDirectoryRepository internal constructor(
         updateState { it.copy(nightDimmingEnabled = enabled) }
     }
 
-    suspend fun setUnlockEnabled(enabled: Boolean) {
-        updateState { it.copy(unlockEnabled = enabled) }
+    suspend fun setLockEnabled(enabled: Boolean) {
+        updateState { it.copy(lockEnabled = enabled) }
     }
 
     suspend fun setTimerEnabled(enabled: Boolean) {

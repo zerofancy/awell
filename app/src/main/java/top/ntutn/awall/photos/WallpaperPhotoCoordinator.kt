@@ -27,6 +27,8 @@ data class WallpaperScene(
 
 interface WallpaperPhotoClient {
     val ready: Boolean
+    /** True when the client has a valid render target and can prepare/draw a frame even while hidden. */
+    val surfaceAvailable: Boolean get() = ready
     fun backgroundStyleChanged(style: String) {}
     fun nightDimmingChanged(enabled: Boolean) {}
     suspend fun prepare(photo: Uri): Bitmap
@@ -51,8 +53,9 @@ class WallpaperPhotoCoordinator(
     private var timer: Job? = null
     private var restore = true
     private var directoryPending = false
-    private var unlockPending = false
+    private var lockPending = false
     private var rotating = false
+    private var backgroundRotation = false
     private var committing = false
     private var blocked = false
     private var retryAtMillis: Long? = null
@@ -76,7 +79,7 @@ class WallpaperPhotoCoordinator(
                 configuration = state
                 directory = source
                 if (!changedDirectory && previous?.matchesIgnoringNightDimming(state) == true) return@collect
-                if (!state.unlockEnabled) unlockPending = false
+                if (!state.lockEnabled) lockPending = false
                 if (changedDirectory || changedSettings) {
                     invalidate()
                     retryAtMillis = null
@@ -107,11 +110,15 @@ class WallpaperPhotoCoordinator(
     }
 
     fun visibilityChanged() {
-        if (clients.none { it.ready }) {
+        val hasVisibleClient = clients.any { it.ready }
+        val hasRenderableClient = clients.any { it.surfaceAvailable }
+        if (!hasVisibleClient) {
             timer?.cancel()
             timer = null
-            // A prepared scene already being saved may finish its short durable commit.
-            if (task != null && !committing) {
+            // Keep a lock-triggered rotation running while a valid surface exists,
+            // and let any prepared scene finish its short durable commit.
+            val keepRunning = committing || (backgroundRotation && hasRenderableClient)
+            if (task != null && !keepRunning) {
                 invalidate()
                 restore = true
             }
@@ -122,10 +129,14 @@ class WallpaperPhotoCoordinator(
         reconcile()
     }
 
-    fun unlocked() {
-        if (preview || repository.state.value?.unlockEnabled == false) return
-        if (task != null && rotating) return // The in-flight change also satisfies this unlock.
-        unlockPending = true
+    fun locked() {
+        if (preview || repository.state.value?.lockEnabled == false) return
+        if (task != null && rotating) {
+            // The in-flight change also satisfies this lock; allow it to finish after screen off.
+            backgroundRotation = true
+            return
+        }
+        lockPending = true
         retryAtMillis = null
         blocked = false
         if (task != null) invalidate() // Upgrade an in-flight restore to a change.
@@ -144,20 +155,28 @@ class WallpaperPhotoCoordinator(
         requests.next()
         task?.cancel()
         task = null
+        committing = false
+        rotating = false
+        backgroundRotation = false
         timer?.cancel()
         timer = null
     }
 
     private fun reconcile() {
-        if (closed || configuration == null || task != null || clients.none { it.ready }) return
+        if (closed || configuration == null || task != null) return
+        val hasVisibleClient = clients.any { it.ready }
+        val hasRenderableClient = clients.any { it.surfaceAvailable }
+        if (!hasVisibleClient && !hasRenderableClient) return
         val state = repository.state.value ?: return
         val source = repository.directory.value
         if (!state.matchesDirectory(source)) return
         if (blocked) return
+        val lockRotate = !preview && lockPending && state.lockEnabled
+        if (!hasVisibleClient && !lockRotate) return
         val now = nowMillis()
         val retryRemaining = retryAtMillis?.let { (it - now).milliseconds } ?: Duration.ZERO
         if (retryRemaining > Duration.ZERO) {
-            if (!preview && state.timerEnabled) schedule(retryRemaining)
+            if (!preview && state.timerEnabled && hasVisibleClient) schedule(retryRemaining)
             return
         }
         if (retryAtMillis != null) {
@@ -167,7 +186,7 @@ class WallpaperPhotoCoordinator(
         val needsBase = !preview && state.timerEnabled &&
             (state.timerBaseAtMillis == null || now < state.timerBaseAtMillis)
         val due = !preview && timerRemaining(state, now) == Duration.ZERO
-        val rotate = !preview && (directoryPending || (unlockPending && state.unlockEnabled) || due)
+        val rotate = !preview && (directoryPending || lockRotate || due)
         if (!restore && !rotate && !needsBase) {
             scheduleNext(state)
             return
@@ -176,6 +195,7 @@ class WallpaperPhotoCoordinator(
         timer = null
         val token = requests.next()
         rotating = rotate
+        backgroundRotation = lockRotate
         task = scope.launch {
             var savedState: WallpaperState? = null
             try {
@@ -202,6 +222,7 @@ class WallpaperPhotoCoordinator(
                     task = null
                     committing = false
                     rotating = false
+                    backgroundRotation = false
                     // The observer may still hold the previous photo and timer baseline.
                     scheduleNext(savedState ?: repository.state.value ?: state)
                 }
@@ -215,7 +236,9 @@ class WallpaperPhotoCoordinator(
         source: PhotoDirectory?,
         rotate: Boolean,
     ): WallpaperState? {
-        val primary = clients.firstOrNull { it.ready } ?: return null
+        val primary = clients.firstOrNull { it.ready }
+            ?: clients.firstOrNull { backgroundRotation && it.surfaceAvailable }
+            ?: return null
         val tree = source?.uri
         val current = snapshot.currentPhotoUri?.let(Uri::parse)
         val prepared = linkedMapOf<WallpaperPhotoClient, Bitmap>()
@@ -276,7 +299,7 @@ class WallpaperPhotoCoordinator(
                 }
                 val selected = next?.photo
                 if (selected != null) {
-                    clients.filter { it !== primary && it.ready }.forEach { client ->
+                    clients.filter { it !== primary && (it.ready || (backgroundRotation && it.surfaceAvailable)) }.forEach { client ->
                         try { prepared[client] = client.prepare(selected, deadline) }
                         catch (error: CancellationException) { throw error }
                         catch (_: Exception) { /* The secondary Engine reloads the shared choice later. */ }
@@ -346,14 +369,14 @@ class WallpaperPhotoCoordinator(
             if (requests.isCurrent(token)) committing = false
             if (!accepted) return savedState
             // The commit is durable even if lifecycle/configuration changed while it was writing.
-            unlockPending = false
+            lockPending = false
             if (observesDirectory(source)) directoryPending = false
         }
         if (!requests.isCurrent(token) || !observesDirectory(source) || closed) return savedState
         scene = next
         restore = false
         if (changed) {
-            unlockPending = false
+            lockPending = false
             directoryPending = false
             retryAtMillis = null
         }
@@ -405,7 +428,7 @@ internal fun timerRemaining(state: WallpaperState, nowMillis: Long): Duration? {
 }
 
 private fun sameSettings(first: WallpaperState, second: WallpaperState): Boolean =
-    first.unlockEnabled == second.unlockEnabled && first.timerEnabled == second.timerEnabled &&
+    first.lockEnabled == second.lockEnabled && first.timerEnabled == second.timerEnabled &&
         first.interval == second.interval
 
 private fun WallpaperState.matchesDirectory(source: PhotoDirectory?): Boolean =

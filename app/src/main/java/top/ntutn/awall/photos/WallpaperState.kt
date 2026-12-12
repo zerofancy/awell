@@ -16,6 +16,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -29,7 +30,9 @@ data class WallpaperState(
     val directoryUri: String? = null,
     val directoryName: String? = null,
     val currentPhotoUri: String? = null,
-    val unlockEnabled: Boolean = true,
+    // Preserve the existing JSON field name for persisted settings compatibility.
+    @SerialName("unlockEnabled")
+    val lockEnabled: Boolean = true,
     val timerEnabled: Boolean = false,
     val intervalMillis: Long = DEFAULT_INTERVAL.inWholeMilliseconds,
     val timerBaseAtMillis: Long? = null,

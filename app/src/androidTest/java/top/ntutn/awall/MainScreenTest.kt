@@ -49,24 +49,25 @@ class MainScreenTest {
                 MainScreen(
                     onOpenWallpaperPreview = {},
                     wallpaperState = state,
-                    onUnlockEnabledChanged = { state = state.copy(unlockEnabled = it) },
+                    onLockEnabledChanged = { state = state.copy(lockEnabled = it) },
                     onTimerEnabledChanged = { state = state.copy(timerEnabled = it) },
                 )
             }
         }
-        composeRule.onNodeWithTag("unlock_setting").performScrollTo().assertIsOn()
+        composeRule.onNodeWithText("锁屏时更换").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsOn()
         composeRule.onNodeWithTag("timer_setting").assertIsOff()
         composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
 
-        composeRule.onNodeWithTag("unlock_setting").performScrollTo().performClick().assertIsOff()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().performClick().assertIsOff()
         composeRule.onNodeWithTag("timer_setting").performScrollTo().performClick().assertIsOn()
-        composeRule.onNodeWithTag("unlock_setting").assertIsOff()
+        composeRule.onNodeWithTag("lock_setting").assertIsOff()
         composeRule.onNodeWithTag("interval_setting").assertIsEnabled()
 
-        composeRule.onNodeWithTag("unlock_setting").performScrollTo().performClick().assertIsOn()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().performClick().assertIsOn()
         composeRule.onNodeWithTag("timer_setting").assertIsOn()
         composeRule.onNodeWithTag("timer_setting").performScrollTo().performClick().assertIsOff()
-        composeRule.onNodeWithTag("unlock_setting").assertIsOn()
+        composeRule.onNodeWithTag("lock_setting").assertIsOn()
         composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
     }
 
@@ -102,7 +103,7 @@ class MainScreenTest {
         var saving by mutableStateOf(false)
         var requestedTimerValue: Boolean? = null
         var requestedNightDimming: Boolean? = null
-        var requestedUnlockValue: Boolean? = null
+        var requestedLockValue: Boolean? = null
         var directoryRequests = 0
         composeRule.setContent {
             AWallTheme {
@@ -116,7 +117,7 @@ class MainScreenTest {
                         requestedNightDimming = it
                         saving = true
                     },
-                    onUnlockEnabledChanged = { requestedUnlockValue = it },
+                    onLockEnabledChanged = { requestedLockValue = it },
                 )
             }
         }
@@ -131,7 +132,7 @@ class MainScreenTest {
             assertEquals(true, requestedNightDimming)
         }
         composeRule.onNodeWithTag("night_dimming_setting").assertIsEnabled()
-        composeRule.onNodeWithTag("unlock_setting").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsEnabled()
             .performClick().assertIsOn()
         composeRule.onNodeWithTag("timer_setting").assertIsEnabled().assertIsOn()
         composeRule.onNodeWithTag("interval_setting").assertIsEnabled()
@@ -140,13 +141,13 @@ class MainScreenTest {
         composeRule.onNodeWithTag("background_blurred_photo").assertIsEnabled().assertIsNotSelected()
         composeRule.onNodeWithText("选择照片目录").performScrollTo().assertIsEnabled().performClick()
         composeRule.runOnIdle {
-            assertEquals(false, requestedUnlockValue)
+            assertEquals(false, requestedLockValue)
             assertEquals(1, directoryRequests)
-            committedState = committedState.copy(nightDimmingEnabled = true, unlockEnabled = false)
+            committedState = committedState.copy(nightDimmingEnabled = true, lockEnabled = false)
             saving = false
         }
         composeRule.onNodeWithTag("night_dimming_setting").performScrollTo().assertIsOn()
-        composeRule.onNodeWithTag("unlock_setting").assertIsOff()
+        composeRule.onNodeWithTag("lock_setting").assertIsOff()
         composeRule.onNodeWithTag("timer_setting").performScrollTo().assertIsOn()
     }
 
@@ -167,7 +168,7 @@ class MainScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("unlock_setting").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("timer_setting").assertIsNotEnabled()
         composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
         composeRule.onNodeWithTag("night_dimming_setting").performScrollTo().assertIsNotEnabled()
@@ -177,7 +178,7 @@ class MainScreenTest {
             selecting = true
         }
         composeRule.onNodeWithText("选择照片目录").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithTag("unlock_setting").assertIsNotEnabled()
+        composeRule.onNodeWithTag("lock_setting").assertIsNotEnabled()
         composeRule.onNodeWithTag("timer_setting").assertIsNotEnabled()
         composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
         composeRule.onNodeWithTag("night_dimming_setting").assertIsNotEnabled()
