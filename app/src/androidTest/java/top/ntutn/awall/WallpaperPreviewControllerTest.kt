@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,16 +34,21 @@ import top.ntutn.awall.photos.WallpaperPhotoSource
 import top.ntutn.awall.photos.WallpaperPreviewController
 import top.ntutn.awall.photos.WallpaperScene
 import top.ntutn.awall.photos.WallpaperState
+import top.ntutn.awall.photos.nextPreviewRound
+import top.ntutn.awall.photos.previewPhotoOrder
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperPreviewControllerTest {
     @Test
-    fun advancesSequentiallyInScanOrderAndWrapsWithoutWritingState() = runBlocking {
+    fun advancesInRandomizedNoRepeatRoundsWithoutWritingState() = runBlocking {
         withContext(Dispatchers.Main) {
             val source = FakeSource()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
             val waits = Channel<Duration>(Channel.UNLIMITED)
             val wake = Channel<Unit>()
+            val expectedRandom = Random(42)
+            val expectedFirstRound = previewPhotoOrder(source.photos, random = expectedRandom)
+            val expectedSecondRound = nextPreviewRound(expectedFirstRound, expectedFirstRound.last(), expectedRandom)
             lateinit var controller: WallpaperPreviewController
             val client = FakeClient { controller.frameDrawn(it) }
             controller = WallpaperPreviewController(
@@ -51,30 +58,32 @@ class WallpaperPreviewControllerTest {
                     waits.send(it)
                     wake.receive()
                 },
+                random = Random(42),
             )
             try {
                 controller.attach(client)
                 await { client.commits.size == 1 }
-                assertEquals(source.photos[0], client.commits[0].photo)
-                assertEquals(0, controller.currentIndex)
+                assertEquals(expectedFirstRound[0], client.commits[0].photo)
+                assertEquals(expectedFirstRound[0], controller.currentPhotoUri)
                 assertEquals(PREVIEW_SLIDESHOW_INTERVAL, withTimeout(3.seconds) { waits.receive() })
 
                 wake.send(Unit)
                 await { client.commits.size == 2 }
-                assertEquals(source.photos[1], client.commits[1].photo)
-                assertEquals(1, controller.currentIndex)
+                assertEquals(expectedFirstRound[1], client.commits[1].photo)
+                assertEquals(expectedFirstRound[1], controller.currentPhotoUri)
                 assertEquals(PREVIEW_SLIDESHOW_INTERVAL, withTimeout(3.seconds) { waits.receive() })
 
                 wake.send(Unit)
                 await { client.commits.size == 3 }
-                assertEquals(source.photos[2], client.commits[2].photo)
-                assertEquals(2, controller.currentIndex)
+                assertEquals(expectedFirstRound[2], client.commits[2].photo)
+                assertEquals(expectedFirstRound[2], controller.currentPhotoUri)
                 assertEquals(PREVIEW_SLIDESHOW_INTERVAL, withTimeout(3.seconds) { waits.receive() })
 
                 wake.send(Unit)
                 await { client.commits.size == 4 }
-                assertEquals(source.photos[0], client.commits[3].photo)
-                assertEquals(0, controller.currentIndex)
+                assertEquals(expectedSecondRound[0], client.commits[3].photo)
+                assertNotEquals(expectedFirstRound.last(), client.commits[3].photo)
+                assertEquals(expectedSecondRound[0], controller.currentPhotoUri)
                 assertEquals(1, source.scans)
                 assertEquals(0, source.saves)
             } finally {
@@ -116,16 +125,17 @@ class WallpaperPreviewControllerTest {
     }
 
     @Test
-    fun skipsCorruptPhotoInOrderAndStopsWhenNoOtherPhotoIsDecodable() = runBlocking {
+    fun skipsCorruptPhotoInRandomOrderAndStopsWhenNoOtherPhotoIsDecodable() = runBlocking {
         withContext(Dispatchers.Main) {
             val source = FakeSource()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
             val waits = Channel<Duration>(Channel.UNLIMITED)
             val wake = Channel<Unit>()
+            val expectedOrder = previewPhotoOrder(source.photos, random = Random(42))
             lateinit var controller: WallpaperPreviewController
             val client = FakeClient { controller.frameDrawn(it) }
             client.prepareHook = { uri ->
-                if (uri == source.photos[1]) throw IOException("corrupt")
+                if (uri == expectedOrder[1]) throw IOException("corrupt")
             }
             controller = WallpaperPreviewController(
                 repository = source,
@@ -134,20 +144,21 @@ class WallpaperPreviewControllerTest {
                     waits.send(it)
                     wake.receive()
                 },
+                random = Random(42),
             )
             try {
                 controller.attach(client)
                 await { client.commits.size == 1 }
-                assertEquals(source.photos[0], client.commits[0].photo)
+                assertEquals(expectedOrder[0], client.commits[0].photo)
                 assertEquals(PREVIEW_SLIDESHOW_INTERVAL, withTimeout(3.seconds) { waits.receive() })
 
                 wake.send(Unit)
                 await { client.commits.size == 2 }
-                assertEquals(source.photos[2], client.commits[1].photo)
+                assertEquals(expectedOrder[2], client.commits[1].photo)
                 assertEquals(PREVIEW_SLIDESHOW_INTERVAL, withTimeout(3.seconds) { waits.receive() })
 
                 client.prepareHook = { uri ->
-                    if (uri != source.photos[2]) throw IOException("corrupt")
+                    if (uri != expectedOrder[2]) throw IOException("corrupt")
                 }
                 wake.send(Unit)
                 delay(50.milliseconds)
@@ -168,6 +179,7 @@ class WallpaperPreviewControllerTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
             val waits = Channel<Duration>(Channel.UNLIMITED)
             val wake = Channel<Unit>()
+            val expectedOrder = previewPhotoOrder(source.photos, random = Random(42))
             val client = FakeClient()
             val controller = WallpaperPreviewController(
                 repository = source,
@@ -176,10 +188,12 @@ class WallpaperPreviewControllerTest {
                     waits.send(it)
                     wake.receive()
                 },
+                random = Random(42),
             )
             try {
                 controller.attach(client)
                 await { client.commits.size == 1 }
+                assertEquals(expectedOrder[0], client.commits[0].photo)
                 delay(40.milliseconds)
                 assertTrue(waits.tryReceive().isFailure)
 
@@ -195,7 +209,7 @@ class WallpaperPreviewControllerTest {
                 assertEquals(PREVIEW_SLIDESHOW_INTERVAL, withTimeout(3.seconds) { waits.receive() })
                 wake.send(Unit)
                 await { client.commits.size == 2 }
-                assertEquals(source.photos[1], client.commits[1].photo)
+                assertEquals(expectedOrder[1], client.commits[1].photo)
             } finally {
                 controller.close()
                 scope.cancel()
@@ -215,14 +229,14 @@ class WallpaperPreviewControllerTest {
                 repository = source,
                 scope = scope,
                 waitForNext = { delay(10.seconds) },
-                initialIndex = 1,
+                random = Random(42),
                 initialPhotoUri = source.photos[2],
             )
             try {
                 controller.attach(client)
                 await { client.commits.size == 1 }
                 assertEquals(source.photos[2], client.commits.single().photo)
-                assertEquals(2, controller.currentIndex)
+                assertEquals(source.photos[2], controller.currentPhotoUri)
 
                 source.state.value = source.state.value!!.copy(
                     backgroundStyle = BackgroundStyle.BLURRED_PHOTO,

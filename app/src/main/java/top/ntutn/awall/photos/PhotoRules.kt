@@ -8,6 +8,26 @@ fun <T> photoCandidates(items: List<T>, current: T?, random: Random = Random.Def
     return (if (unique.size > 1) unique.filterNot { it == current } else unique).shuffled(random)
 }
 
+/** Builds a shuffled preview playlist, optionally pinning a restored photo at the front. */
+fun <T> previewPhotoOrder(items: List<T>, preferredFirst: T? = null, random: Random = Random.Default): List<T> {
+    val unique = items.distinct()
+    if (unique.isEmpty()) return emptyList()
+    if (preferredFirst != null && preferredFirst in unique) {
+        return listOf(preferredFirst) + unique.filterNot { it == preferredFirst }.shuffled(random)
+    }
+    return unique.shuffled(random)
+}
+
+/** Reshuffles all unique photos for the next preview round without immediately repeating [current]. */
+fun <T> nextPreviewRound(items: List<T>, current: T?, random: Random = Random.Default): List<T> {
+    val unique = items.distinct()
+    if (unique.size <= 1) return unique
+    if (current == null || current !in unique) return unique.shuffled(random)
+    val others = unique.filterNot { it == current }
+    val first = others[random.nextInt(others.size)]
+    return listOf(first) + unique.filterNot { it == first }.shuffled(random)
+}
+
 data class DocumentEntry(val id: String, val name: String, val mime: String?, val virtual: Boolean = false) {
     val isDirectory: Boolean get() = mime == "vnd.android.document/directory"
     val isPhoto: Boolean get() = !virtual && !isDirectory && (

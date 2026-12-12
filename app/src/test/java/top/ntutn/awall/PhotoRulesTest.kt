@@ -6,7 +6,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import top.ntutn.awall.photos.DocumentEntry
 import top.ntutn.awall.photos.RequestVersion
+import top.ntutn.awall.photos.nextPreviewRound
 import top.ntutn.awall.photos.photoCandidates
+import top.ntutn.awall.photos.previewPhotoOrder
 import top.ntutn.awall.photos.scanPhotoTree
 import java.io.IOException
 import kotlin.random.Random
@@ -30,6 +32,56 @@ class PhotoRulesTest {
         }
         assertEquals(4, counts.size)
         assertTrue(counts.values.all { it in 550..950 })
+    }
+
+    @Test fun previewOrderShufflesAllUniquePhotosAndOptionallyPinsRestoredPhoto() {
+        val items = listOf("a", "a", "b", "c", "d")
+        val firstCounts = mutableMapOf<String, Int>()
+        repeat(3000) { seed ->
+            val order = previewPhotoOrder(items, random = Random(seed))
+            assertEquals(4, order.size)
+            assertEquals(setOf("a", "b", "c", "d"), order.toSet())
+            firstCounts[order.first()] = (firstCounts[order.first()] ?: 0) + 1
+        }
+        assertEquals(4, firstCounts.size)
+        assertTrue(firstCounts.values.all { it in 550..950 })
+
+        val pinnedSecondCounts = mutableMapOf<String, Int>()
+        repeat(1500) { seed ->
+            val order = previewPhotoOrder(items, preferredFirst = "c", random = Random(seed))
+            assertEquals("c", order.first())
+            assertEquals(setOf("a", "b", "c", "d"), order.toSet())
+            pinnedSecondCounts[order[1]] = (pinnedSecondCounts[order[1]] ?: 0) + 1
+        }
+        assertEquals(setOf("a", "b", "d"), pinnedSecondCounts.keys)
+        assertTrue(pinnedSecondCounts.values.all { it in 350..650 })
+
+        val missingPreferred = previewPhotoOrder(items, preferredFirst = "missing", random = Random(7))
+        assertEquals(setOf("a", "b", "c", "d"), missingPreferred.toSet())
+        assertTrue(previewPhotoOrder(emptyList<String>()).isEmpty())
+    }
+
+    @Test fun nextPreviewRoundAvoidsImmediateRepeatAndCoversAllPermutations() {
+        val items = listOf("a", "b", "c", "d")
+        val firstCounts = mutableMapOf<String, Int>()
+        val currentPositions = mutableMapOf<Int, Int>()
+        repeat(3000) { seed ->
+            val round = nextPreviewRound(items, current = "d", random = Random(seed))
+            assertEquals(4, round.size)
+            assertEquals(setOf("a", "b", "c", "d"), round.toSet())
+            assertNotEquals("d", round.first())
+            firstCounts[round.first()] = (firstCounts[round.first()] ?: 0) + 1
+            val currentPos = round.indexOf("d")
+            currentPositions[currentPos] = (currentPositions[currentPos] ?: 0) + 1
+        }
+        assertEquals(setOf("a", "b", "c"), firstCounts.keys)
+        assertTrue(firstCounts.values.all { it in 800..1200 })
+        assertEquals(setOf(1, 2, 3), currentPositions.keys)
+        assertTrue(currentPositions.values.all { it in 800..1200 })
+
+        assertEquals(listOf("a", "b"), nextPreviewRound(listOf("a", "b"), current = "b", random = Random(1)))
+        assertEquals(listOf("a"), nextPreviewRound(listOf("a", "a"), current = "a", random = Random(1)))
+        assertTrue(nextPreviewRound(emptyList<String>(), current = null).isEmpty())
     }
 
     @Test fun recursiveTraversalHandlesDeepTreesCyclesAndDuplicateDocuments() = runBlocking {

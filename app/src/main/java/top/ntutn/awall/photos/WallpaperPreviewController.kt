@@ -3,6 +3,7 @@ package top.ntutn.awall.photos
 import android.graphics.Bitmap
 import android.net.Uri
 import java.io.FileNotFoundException
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -18,7 +19,7 @@ import kotlinx.coroutines.withTimeout
 val PREVIEW_SLIDESHOW_INTERVAL: Duration = 5.seconds
 
 /**
- * Drives fullscreen preview mode sequentially in directory scan order without mutating
+ * Drives fullscreen preview mode in randomized no-repeat rounds without mutating
  * the live desktop wallpaper state or schedule.
  */
 class WallpaperPreviewController(
@@ -28,7 +29,7 @@ class WallpaperPreviewController(
     private val timeout: Duration = PHOTO_TIMEOUT,
     private val retryDelay: Duration = PREVIEW_SLIDESHOW_INTERVAL,
     private val waitForNext: suspend (Duration) -> Unit = { delay(it) },
-    initialIndex: Int = 0,
+    private val random: Random = Random.Default,
     initialPhotoUri: Uri? = null,
 ) {
     private val requests = RequestVersion()
@@ -39,15 +40,13 @@ class WallpaperPreviewController(
     private var scene = WallpaperScene(null, null)
     private var hasDisplayedScene = false
     private var waitingForFrameScene: WallpaperScene? = null
-    private var restoring = initialIndex > 0 || initialPhotoUri != null
+    private var restoring = initialPhotoUri != null
     private var exhausted = false
     private var blocked = false
     private var closed = false
     private var task: Job? = null
     private var timer: Job? = null
-
-    var currentIndex: Int = initialIndex.coerceAtLeast(0)
-        private set
+    private var currentIndex: Int = 0
 
     var currentPhotoUri: Uri? = initialPhotoUri
         private set
@@ -170,18 +169,15 @@ class WallpaperPreviewController(
                 var selectedIndex: Int? = null
                 val deadline = PreparationDeadline.after(timeout)
                 withTimeout(timeout) {
-                    val list = photos ?: repository.withDirectory(tree) { repository.scan(tree) }.uris.distinct()
+                    val existing = photos
+                    val list = existing ?: previewPhotoOrder(
+                        items = repository.withDirectory(tree) { repository.scan(tree) }.uris,
+                        preferredFirst = if (restoring) currentPhotoUri else null,
+                        random = random,
+                    )
                     scanned = list
                     if (list.isEmpty()) return@withTimeout
-                    val startIndex = if (restoring) {
-                        val restored = currentPhotoUri?.let { uri ->
-                            list.indexOf(uri).takeIf { it >= 0 }
-                        } ?: currentIndex.coerceIn(0, list.lastIndex)
-                        restoring = false
-                        restored
-                    } else {
-                        currentIndex.coerceIn(0, list.lastIndex)
-                    }
+                    val startIndex = if (existing == null) 0 else currentIndex.coerceIn(0, list.lastIndex)
                     for (offset in list.indices) {
                         val idx = (startIndex + offset) % list.size
                         try {
@@ -191,13 +187,14 @@ class WallpaperPreviewController(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
-                            // Skip corrupt or unreadable photos and continue in scan order.
+                            // Skip corrupt or unreadable photos and continue in randomized order.
                         }
                     }
                 }
                 if (!requests.isCurrent(token) || !observesDirectory(source) || closed || !activeClient.ready) return@launch
                 val list = scanned ?: return@launch
                 photos = list
+                restoring = false
                 val idx = selectedIndex
                 if (idx == null) {
                     val empty = WallpaperScene(tree, null)
@@ -292,36 +289,62 @@ class WallpaperPreviewController(
         task = scope.launch {
             val tree = source.uri
             var prepared: Bitmap? = null
-            var lastAttemptedIndex = (currentIndex + 1) % list.size
+            var lastAttemptedList = list
+            var lastAttemptedIndex = currentIndex
             var rescheduleAfterFailure = false
             try {
+                var selectedList: List<Uri>? = null
                 var selectedIndex: Int? = null
+                val currentPhoto = currentPhotoUri ?: list.getOrNull(currentIndex)
+                val attempted = hashSetOf<Uri>()
                 val deadline = PreparationDeadline.after(timeout)
                 withTimeout(timeout) {
-                    for (offset in 1 until list.size) {
-                        val idx = (currentIndex + offset) % list.size
+                    for (idx in (currentIndex + 1) until list.size) {
+                        val candidate = list[idx]
+                        if (candidate == currentPhoto || !attempted.add(candidate)) continue
+                        lastAttemptedList = list
                         lastAttemptedIndex = idx
                         try {
-                            prepared = repository.withDirectory(tree) { activeClient.prepare(list[idx], deadline) }
+                            prepared = repository.withDirectory(tree) { activeClient.prepare(candidate, deadline) }
+                            selectedList = list
                             selectedIndex = idx
-                            break
+                            return@withTimeout
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
-                            // Skip corrupt or unreadable photos and continue in scan order.
+                            // Skip corrupt or unreadable photos and continue in randomized order.
+                        }
+                    }
+                    val nextRound = nextPreviewRound(list, currentPhoto, random)
+                    for (idx in nextRound.indices) {
+                        val candidate = nextRound[idx]
+                        if (candidate == currentPhoto || !attempted.add(candidate)) continue
+                        lastAttemptedList = nextRound
+                        lastAttemptedIndex = idx
+                        try {
+                            prepared = repository.withDirectory(tree) { activeClient.prepare(candidate, deadline) }
+                            selectedList = nextRound
+                            selectedIndex = idx
+                            return@withTimeout
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            // Skip corrupt or unreadable photos and continue in randomized order.
                         }
                     }
                 }
                 if (!requests.isCurrent(token) || !observesDirectory(source) || closed || !activeClient.ready) return@launch
                 val idx = selectedIndex
-                if (idx == null) {
+                val activeList = selectedList
+                if (idx == null || activeList == null) {
                     // No other decodable photo exists; keep the current frame without looping.
                     exhausted = true
                 } else {
-                    val photo = list[idx]
+                    val photo = activeList[idx]
                     val nextScene = WallpaperScene(tree, photo)
                     val bitmap = prepared
                     prepared = null
+                    photos = activeList
                     scene = nextScene
                     currentIndex = idx
                     currentPhotoUri = photo
@@ -330,6 +353,7 @@ class WallpaperPreviewController(
                 }
             } catch (_: TimeoutCancellationException) {
                 if (requests.isCurrent(token) && !closed && observesDirectory(source) && activeClient.ready) {
+                    photos = lastAttemptedList
                     currentIndex = lastAttemptedIndex
                     rescheduleAfterFailure = true
                 }

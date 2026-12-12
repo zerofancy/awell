@@ -49,13 +49,11 @@ class PreviewActivity : ComponentActivity() {
         configureFullscreenWindow()
 
         val repository = PhotoDirectoryRepository.get(this)
-        val initialIndex = savedInstanceState?.getInt(KEY_CURRENT_INDEX, 0) ?: 0
         val initialPhotoUri = savedInstanceState?.getString(KEY_CURRENT_PHOTO_URI)?.let(Uri::parse)
 
         controller = WallpaperPreviewController(
             repository = repository,
             scope = previewScope,
-            initialIndex = initialIndex,
             initialPhotoUri = initialPhotoUri,
         )
         session = WallpaperSurfaceSession(
@@ -96,7 +94,6 @@ class PreviewActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(KEY_CURRENT_INDEX, controller.currentIndex)
         controller.currentPhotoUri?.let { outState.putString(KEY_CURRENT_PHOTO_URI, it.toString()) }
     }
 
@@ -131,7 +128,6 @@ class PreviewActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val KEY_CURRENT_INDEX = "preview_current_index"
         private const val KEY_CURRENT_PHOTO_URI = "preview_current_photo_uri"
     }
 }
