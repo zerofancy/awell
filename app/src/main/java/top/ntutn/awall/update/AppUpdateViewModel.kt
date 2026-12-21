@@ -33,7 +33,12 @@ internal class AppUpdateViewModel(application: Application) : AndroidViewModel(a
         createAndroidUpdateDownloader(application, DownloadOptions(allowInsecureHttp = BuildConfig.DEBUG))
     }
     val controller = downloader?.let {
-        UpdateController(checkNotNull(checker), createAndroidBrowserOpener(application), it, viewModelScope)
+        UpdateController(
+            checkNotNull(checker),
+            createAndroidBrowserOpener(application, allowInsecureHttp = BuildConfig.DEBUG),
+            it,
+            viewModelScope,
+        )
     }
 
     override fun onCleared() {

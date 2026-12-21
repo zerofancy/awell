@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import top.ntutn.updater.UpdateApkFileProvider
+import top.ntutn.updater.UpdateInstallReceiver
 
 @RunWith(AndroidJUnit4::class)
 class ApkInstallerTest {
@@ -21,15 +22,25 @@ class ApkInstallerTest {
 
     @Test
     @Suppress("DEPRECATION") // The int flag overload is supported on API 24.
-    fun manifestDeclaresInstallPermissionAndMergesThePrivateSdkProvider() {
+    fun manifestDeclaresInstallPermissionAndMergesThePrivateSdkComponents() {
         val manager = context.packageManager
-        val info = manager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
-        assertTrue(info.requestedPermissions.orEmpty().contains(Manifest.permission.REQUEST_INSTALL_PACKAGES))
+        val info = manager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_RECEIVERS,
+        )
+        val permissions = info.requestedPermissions.orEmpty()
+        assertTrue(permissions.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES))
+        assertTrue(permissions.contains(Manifest.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION))
 
         val provider = requireNotNull(manager.resolveContentProvider(authority, 0))
         assertEquals(UpdateApkFileProvider::class.java.name, provider.name)
         assertFalse(provider.exported)
         assertTrue(provider.grantUriPermissions)
+
+        val receiver = requireNotNull(
+            info.receivers.orEmpty().firstOrNull { it.name == UpdateInstallReceiver::class.java.name }
+        )
+        assertFalse(receiver.exported)
     }
 
     @Test

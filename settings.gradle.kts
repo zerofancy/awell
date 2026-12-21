@@ -18,7 +18,7 @@ dependencyResolutionManagement {
             forRepository {
                 maven { url = uri("https://jitpack.io") }
             }
-            filter { includeGroup("com.github.zerofancy.kmp-updater") }
+            filter { includeGroup("com.github.zerofancy.updater-suite") }
         }
         google()
         mavenCentral()

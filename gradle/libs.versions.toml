@@ -12,10 +12,10 @@ junit = "4.13.2"
 androidxJunit = "1.3.0"
 espressoCore = "3.7.0"
 gradleKeyring = "0.2"
-kmpUpdater = "v0.4.0"
+kmpUpdater = "v0.6.0"
 
 [libraries]
-kmp-updater-compose = { module = "com.github.zerofancy.kmp-updater:kmp-updater-compose", version.ref = "kmpUpdater" }
+kmp-updater-compose = { module = "com.github.zerofancy.updater-suite:kmp-updater-compose", version.ref = "kmpUpdater" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exif" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
