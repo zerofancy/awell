@@ -1,29 +1,31 @@
 package top.ntutn.awall.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.colorResource
-import top.ntutn.awall.R
+import androidx.compose.ui.platform.LocalContext
+
+private val LightColorScheme = lightColorScheme()
+private val DarkColorScheme = darkColorScheme()
 
 @Composable
-fun AWallTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colorScheme = if (darkTheme) {
-        darkColorScheme(
-            primary = colorResource(R.color.purple_200),
-            onPrimary = colorResource(R.color.black),
-            secondary = colorResource(R.color.teal_200),
-            onSecondary = colorResource(R.color.black)
-        )
-    } else {
-        lightColorScheme(
-            primary = colorResource(R.color.purple_500),
-            onPrimary = colorResource(R.color.white),
-            secondary = colorResource(R.color.teal_700),
-            onSecondary = colorResource(R.color.white)
-        )
+fun AWallTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
     }
     MaterialTheme(colorScheme = colorScheme, content = content)
 }

@@ -74,3 +74,8 @@ Release 默认通过系统钥匙圈签名，首次配置见 [Gradle 钥匙圈签
 
 - [下载 AWell 1.0.7 正式 APK](https://shared-files.ntutn.top/20261212/assets/62755056-9320-442e-bb3c-036d6f6ee618/AWell-1.0.7-8.apk)
 - SHA-256：`8882ca47b6d0d9bc06f86f2b280543d4ba3104d18a79aa1535e0da9f4f5a12ca`
+
+2026-12-27：正式发布 **1.0.8（versionCode 9）**，分发 ID 为 41。界面主题升级为 Android 12+ 动态取色（Material You）+ 完整 Material 3 兜底色板，并包含 `updater-suite v0.6.0` 应用内更新组件升级。签名与线上 1.0.7 兼容，Release 构建、33 项单元测试与 Release lint 通过（0 错误、4 项既有建议）。同一通用 APK 发布至 Android ARM64 / X86_64 更新目标，已核实两目标公开版本，并回下载校验 SHA-256。
+
+- [下载 AWell 1.0.8 正式 APK](https://shared-files.ntutn.top/20261227/assets/8a0ece47-015d-432e-9b93-8d7648d442df/AWell-1.0.8-9.apk)
+- SHA-256：`4b7702f604a379f66182eae57780c36ba1f7e1dfea8498a2a1cb8d586fb486b6`

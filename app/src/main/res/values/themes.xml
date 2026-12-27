@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.AWall" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">@color/white</item>
+        <item name="android:windowBackground">#FEF7FF</item>
     </style>
 
     <style name="Theme.AWall.Preview" parent="android:style/Theme.Material.NoActionBar">
