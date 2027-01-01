@@ -79,3 +79,8 @@ Release 默认通过系统钥匙圈签名，首次配置见 [Gradle 钥匙圈签
 
 - [下载 AWell 1.0.8 正式 APK](https://shared-files.ntutn.top/20261227/assets/8a0ece47-015d-432e-9b93-8d7648d442df/AWell-1.0.8-9.apk)
 - SHA-256：`4b7702f604a379f66182eae57780c36ba1f7e1dfea8498a2a1cb8d586fb486b6`
+
+2027-01-01：正式发布 **1.0.9（versionCode 10）**，分发 ID 为 47。重构主界面为 Material 3 分组卡片布局：顶部新增可实时联动背景效果与夜间调暗的竖屏预览舞台（点击可进全屏预览），画面效果升级为 2×2 竖屏画框卡片并收纳夜间调暗，定时更换间隔升级为胶囊直选，底部常驻预览与设置动态壁纸操作栏，版本与检查更新收为静默页脚。签名与线上 1.0.8 兼容，Release 构建、36 项单元测试、NX888J 上的 8 项 `MainScreenTest` 设备测试与 Release lint 通过（0 错误、4 项既有建议）。同一通用 APK 发布至 Android ARM64 / X86_64 更新目标，已核实两目标公开版本，并回下载校验 SHA-256。
+
+- [下载 AWell 1.0.9 正式 APK](https://shared-files.ntutn.top/20270101/assets/2ffb42f3-5cd4-429d-a8c2-6d84c08bcb9d/AWell-1.0.9-10.apk)
+- SHA-256：`0afc3bc40fca0ee2776a48c76dca212dab7232613467d608c11cb0ceaa573bfe`

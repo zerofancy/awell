@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">AWell</string>
+    <string name="app_subtitle">动态相册壁纸</string>
     <string name="app_version">应用版本 %1$s</string>
     <string name="check_for_update">检查更新</string>
     <string name="update_unsupported">此设备暂不支持检查更新</string>
@@ -14,6 +15,12 @@
     <string name="directory_hint">选择一个本地目录，将包含所有子目录中的照片。</string>
     <string name="directory_scanning">正在读取照片…</string>
     <string name="directory_ready">找到 %1$d 张候选照片（包含子目录）</string>
+    <string name="directory_badge_count">%1$d 张</string>
+    <string name="directory_badge_unselected">未配置</string>
+    <string name="directory_badge_scanning">读取中</string>
+    <string name="directory_badge_empty">无照片</string>
+    <string name="directory_badge_inaccessible">不可访问</string>
+    <string name="directory_badge_retry">待重试</string>
     <string name="directory_empty">该目录没有可用照片</string>
     <string name="directory_inaccessible">无法访问目录，请重新选择</string>
     <string name="directory_retry">暂时无法读取或扫描未完成，将在下次更新时重试</string>
@@ -25,7 +32,9 @@
     <string name="directory_picker_unavailable">此设备无法打开系统目录选择器。</string>
     <string name="automatic_rotation_title">自动更换</string>
     <string name="rotate_on_lock">锁屏时更换</string>
+    <string name="rotate_on_lock_hint">息屏后静默切换，亮屏即见新图</string>
     <string name="rotate_on_timer">定时更换</string>
+    <string name="rotate_on_timer_hint">按固定间隔更新，每次换图后重新计时</string>
     <string name="rotation_interval">更换间隔：%1$s</string>
     <string name="interval_15_minutes">15 分钟</string>
     <string name="interval_30_minutes">30 分钟</string>
@@ -37,7 +46,8 @@
     <string name="settings_load_failed">暂时无法读取设置，请重试。</string>
     <string name="retry_settings">重试</string>
     <string name="settings_save_failed">设置保存失败，已保留原来的设置，请重试。</string>
-    <string name="background_title">背景效果</string>
+    <string name="background_title">画面效果</string>
+    <string name="night_dimming_badge">夜间</string>
     <string name="background_random">随机矩形</string>
     <string name="background_random_hint">用随机彩色矩形填充照片留白</string>
     <string name="background_blurred">模糊拉伸</string>

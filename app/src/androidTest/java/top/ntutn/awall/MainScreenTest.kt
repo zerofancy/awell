@@ -11,11 +11,13 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import org.junit.Assert.assertEquals
@@ -56,23 +58,23 @@ class MainScreenTest {
         }
         composeRule.onNodeWithText("锁屏时更换").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsOn()
-        composeRule.onNodeWithTag("timer_setting").assertIsOff()
-        composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
+        composeRule.onNodeWithTag("timer_setting").performScrollTo().assertIsOff()
+        assertAllIntervalsEnabled(false)
 
         composeRule.onNodeWithTag("lock_setting").performScrollTo().performClick().assertIsOff()
         composeRule.onNodeWithTag("timer_setting").performScrollTo().performClick().assertIsOn()
         composeRule.onNodeWithTag("lock_setting").assertIsOff()
-        composeRule.onNodeWithTag("interval_setting").assertIsEnabled()
+        assertAllIntervalsEnabled(true)
 
         composeRule.onNodeWithTag("lock_setting").performScrollTo().performClick().assertIsOn()
         composeRule.onNodeWithTag("timer_setting").assertIsOn()
         composeRule.onNodeWithTag("timer_setting").performScrollTo().performClick().assertIsOff()
         composeRule.onNodeWithTag("lock_setting").assertIsOn()
-        composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
+        assertAllIntervalsEnabled(false)
     }
 
     @Test
-    fun intervalMenuOffersAllSupportedDurations() {
+    fun intervalChipsOfferAllSupportedDurations() {
         var state by mutableStateOf(WallpaperState(timerEnabled = true))
         composeRule.setContent {
             AWallTheme {
@@ -86,14 +88,15 @@ class MainScreenTest {
         listOf(
             "15 分钟" to 15.minutes,
             "30 分钟" to 30.minutes,
-            "1 小时" to 1.hours,
             "6 小时" to 6.hours,
             "24 小时" to 24.hours,
+            "1 小时" to 1.hours,
         ).forEach { (label, duration) ->
-            composeRule.onNodeWithTag("interval_setting").performScrollTo().performClick()
-            composeRule.onNodeWithText(label).performClick()
+            val chip = composeRule.onNodeWithTag(intervalOptionTag(duration))
+            chip.performScrollTo().performClick()
             composeRule.runOnIdle { assertEquals(duration, state.interval) }
-            composeRule.onNodeWithText("更换间隔：$label").assertIsDisplayed()
+            chip.assertIsSelected()
+            composeRule.onNodeWithText("更换间隔：$label").performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -135,7 +138,7 @@ class MainScreenTest {
         composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsEnabled()
             .performClick().assertIsOn()
         composeRule.onNodeWithTag("timer_setting").assertIsEnabled().assertIsOn()
-        composeRule.onNodeWithTag("interval_setting").assertIsEnabled()
+        composeRule.onNodeWithTag(intervalOptionTag(1.hours)).performScrollTo().assertIsEnabled()
         composeRule.onNodeWithTag("background_random_rectangles").performScrollTo()
             .assertIsEnabled().assertIsSelected()
         composeRule.onNodeWithTag("background_blurred_photo").assertIsEnabled().assertIsNotSelected()
@@ -147,7 +150,7 @@ class MainScreenTest {
             saving = false
         }
         composeRule.onNodeWithTag("night_dimming_setting").performScrollTo().assertIsOn()
-        composeRule.onNodeWithTag("lock_setting").assertIsOff()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsOff()
         composeRule.onNodeWithTag("timer_setting").performScrollTo().assertIsOn()
     }
 
@@ -169,8 +172,8 @@ class MainScreenTest {
             }
         }
         composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithTag("timer_setting").assertIsNotEnabled()
-        composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
+        composeRule.onNodeWithTag("timer_setting").performScrollTo().assertIsNotEnabled()
+        assertAllIntervalsEnabled(false)
         composeRule.onNodeWithTag("night_dimming_setting").performScrollTo().assertIsNotEnabled()
 
         composeRule.runOnIdle {
@@ -178,10 +181,10 @@ class MainScreenTest {
             selecting = true
         }
         composeRule.onNodeWithText("选择照片目录").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithTag("lock_setting").assertIsNotEnabled()
-        composeRule.onNodeWithTag("timer_setting").assertIsNotEnabled()
-        composeRule.onNodeWithTag("interval_setting").assertIsNotEnabled()
-        composeRule.onNodeWithTag("night_dimming_setting").assertIsNotEnabled()
+        composeRule.onNodeWithTag("lock_setting").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("timer_setting").performScrollTo().assertIsNotEnabled()
+        assertAllIntervalsEnabled(false)
+        composeRule.onNodeWithTag("night_dimming_setting").performScrollTo().assertIsNotEnabled()
 
         composeRule.runOnIdle {
             selecting = false
@@ -190,7 +193,7 @@ class MainScreenTest {
         composeRule.onNodeWithText("暂时无法读取设置，请重试。").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("重试").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(1, retries) }
-        composeRule.onNodeWithTag("timer_setting").assertIsNotEnabled()
+        composeRule.onNodeWithTag("timer_setting").performScrollTo().assertIsNotEnabled()
     }
 
     @Test fun backgroundSelectionWaitsForPersistenceAndSupportsDisabledState() {
@@ -252,11 +255,21 @@ class MainScreenTest {
             }
         }
         composeRule.onNodeWithText("AWell").assertIsDisplayed()
-        composeRule.onNodeWithText("预览模式").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("设置动态壁纸").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("预览模式").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("壁纸预览画面").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("设置动态壁纸").assertIsDisplayed().performClick()
         composeRule.runOnIdle {
-            assertEquals(1, previewModeRequests)
+            assertEquals(2, previewModeRequests)
             assertEquals(1, previewRequests)
         }
     }
+
+    private fun assertAllIntervalsEnabled(expectedEnabled: Boolean) {
+        listOf(15.minutes, 30.minutes, 1.hours, 6.hours, 24.hours).forEach { duration ->
+            val node = composeRule.onNodeWithTag(intervalOptionTag(duration)).performScrollTo()
+            if (expectedEnabled) node.assertIsEnabled() else node.assertIsNotEnabled()
+        }
+    }
+
+    private fun intervalOptionTag(duration: Duration): String = "interval_option_${duration.inWholeMinutes}"
 }
